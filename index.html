@@ -271,6 +271,30 @@ main{max-width:1040px;margin:0 auto;padding-left:var(--gut-l);padding-right:var(
 @media (max-width:760px){ .tiles{grid-template-columns:repeat(2,minmax(0,1fr))} }
 .chart{width:100%;display:block}
 .chart text{fill:var(--muted);font:500 11px var(--font)}
+/* v13.12 (Nov 28): Units by week = a sideways strip, 3 weeks to a phone screen, snapping a week at a time */
+.sec > .wk-hd{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px}
+.wk-hd > h3{margin:0;font:800 12px/1 var(--disp);font-variation-settings:"wdth" 100;letter-spacing:.15em;text-transform:uppercase;color:var(--muted)}
+.wk-nav{display:flex;gap:6px}
+.wk-nav .ft-nav{width:30px;height:30px;box-shadow:none}
+.wkcard{padding:12px}
+.wkstrip{display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - 20px) / 3);column-gap:10px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y}
+.wkstrip::-webkit-scrollbar{display:none}
+@media (min-width:640px){ .wkstrip{grid-auto-columns:calc((100% - 30px) / 4)} }
+@media (min-width:1000px){ .wkstrip{grid-auto-columns:calc((100% - 40px) / 5)} }
+.wkstrip.more-r{-webkit-mask-image:linear-gradient(90deg,#000 94%,transparent);mask-image:linear-gradient(90deg,#000 94%,transparent)}
+.wkstrip.more-l{-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%);mask-image:linear-gradient(90deg,transparent,#000 6%)}
+.wkstrip.more-l.more-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+.wkstrip.dragging{scroll-snap-type:none;cursor:grabbing}
+@media (hover:hover){ .wkstrip.more-r,.wkstrip.more-l{cursor:grab} }
+.wkc{scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;padding:12px 6px 11px;border-radius:var(--r-sm);background:var(--panel-2);border:1px solid var(--line)}
+.wkc-h{font:800 11px/1 var(--disp);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.wkc-u{font:700 20px/1.1 var(--disp);letter-spacing:-.01em}
+.wkc-plot{position:relative;align-self:stretch;height:96px;margin:2px 0}
+.wkc-plot::before{content:"";position:absolute;left:10%;right:10%;top:50%;border-top:1px solid var(--line-2)}
+.wkc-bar{position:absolute;left:50%;width:38%;max-width:44px;transform-origin:bottom;translate:-50% 0;border-radius:6px;transition:transform .7s var(--spring)}
+.wkc-bar.up{bottom:50%;background:var(--good);transform-origin:bottom}
+.wkc-bar.dn{top:50%;background:var(--bad);transform-origin:top}
+.wkc-r{font-size:12.5px;font-weight:600;color:var(--ink-2);white-space:nowrap}
 .tbl{width:100%;border-collapse:collapse;font-size:13.5px}
 .tbl th{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:right;padding:10px 14px;border-bottom:1px solid var(--line)}
 .tbl td{padding:10px 14px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -2189,7 +2213,14 @@ function arrFor(o,mk){ switch(mk){case'PY':return o.py;case'PC':return o.cmp;cas
 function sorted(arr){ if(arr._s) return arr._s; const v=[]; for(let i=0;i<arr.length;i++) if(arr[i]!==NA) v.push(arr[i]); v.sort((a,b)=>a-b); arr._s=v; return v; }
 function qs(arr){ const v=sorted(arr); if(!v.length) return null; const q=p=>v[Math.min(v.length-1,Math.floor(p*v.length))]; let s=0; for(const x of v) s+=x; return {q10:q(.1),q25:q(.25),q50:q(.5),q75:q(.75),q90:q(.9),mean:s/v.length,n:v.length,max:v[v.length-1]}; }
 function gameStats(g){ const o=sim(g), A=o.pts[g.away], H=o.pts[g.home]; let hw=0,sa=0,sh=0,mg=0; for(let i=0;i<A.length;i++){ sa+=A[i]; sh+=H[i]; if(H[i]>A[i]) hw++; else if(H[i]===A[i]) hw+=.5; }
-  const n=A.length; return {pa:sa/n,ph:sh/n,wh:hw/n,wa:1-hw/n,spreadHome:-(sh-sa)/n,total:(sa+sh)/n}; }
+  const n=A.length, pa=sa/n, ph=sh/n, wh=hw/n; return {pa,ph,...dispPts(pa,ph,wh),wh,wa:1-wh,spreadHome:-(sh-sa)/n,total:(sa+sh)/n}; }
+/* v13.12 (Nov 28, Tristen: "make sure there's no games that end up in ties"): the whole-number projected score never ties and
+   always shows the team with the better win chance ahead (rounded averages could read 22-22, or put the underdog ahead by a hair).
+   When rounding would do that, move whichever of the two numbers changes least; the averages, spread and total are unchanged. */
+function dispPts(pa,ph,wh){ let ra=Math.round(pa), rh=Math.round(ph); const homeFav=wh>.5||(wh===.5&&ph>=pa);
+  if(homeFav&&rh<=ra){ const up=Math.abs(ra+1-ph), dn=Math.abs(rh-1-pa); if(up<=dn) rh=ra+1; else ra=rh-1; }
+  else if(!homeFav&&ra<=rh){ const up=Math.abs(rh+1-pa), dn=Math.abs(ra-1-ph); if(up<=dn) ra=rh+1; else rh=ra-1; }
+  return {ra:Math.max(0,ra),rh:Math.max(0,rh)}; }
 function hits(p,mk,thr){ const v=(p.log||[]).filter(r=>p.pos!=='QB'||r.att>=10).map(r=>logVal(r,mk)).filter(x=>x!=null); return {k:v.filter(x=>x>thr).length,n:v.length,v}; }
 function lineFor(p,mk,arr){ const dk=p.lines&&p.lines[mk]; if(dk) return {l:dk.l,src:'DK',ov:dk.ov??null,un:dk.un??null,o:dk.o};
   if(mk==='ATD') return {l:.5,src:'est'};
@@ -2456,9 +2487,9 @@ function gameCardV6(g){ const st=Date.now()>=kick(g)?'<span class="status live">
    <div class="score num"><span data-s="a" class="skel">00</span><span data-s="h" class="skel">00</span></div>
    <div class="gpick" data-tp hidden></div>
    <div class="gfoot"><span class="num">${fmtTime(g.time)}</span><div class="wp" aria-hidden="true"><i data-w="a" style="width:50%;--tc:${TEAMC[g.away]}"></i><i data-w="h" style="width:50%;--tc:${TEAMC[g.home]}"></i></div><span class="mkt num" data-m></span>${st}<svg class="chev gchev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></div></button><div class="gacc"><div class="gbody"><div class="gpad"></div></div></div></div>`; }
-function fillGameV6(g){ const el=document.querySelector(`.game[data-g="${g.id}"]`); if(!el) return; const s=gameStats(g); const aw=s.pa>s.ph;
+function fillGameV6(g){ const el=document.querySelector(`.game[data-g="${g.id}"]`); if(!el) return; const s=gameStats(g); const aw=s.ra>s.rh;
   const tp=el.querySelector('[data-tp]'); if(tp&&tp.hidden&&Date.now()<kick(g)){ const gp=gamePicks(g); if(gp.length){ tp.innerHTML=`<span class="tag pick">Top pick</span><span class="gp-t">${esc(pickTxt(gp[0]))}</span><b class="num side ${gp[0].mk==='ATD'?'over':gp[0].side}">${pct(pickP(gp[0]))}</b>${gp.length>1?`<span class="xs muted num">+${gp.length-1} more</span>`:''}`; tp.hidden=false; } }
-  const A=el.querySelector('[data-s="a"]'), H=el.querySelector('[data-s="h"]'); A.className=aw?'':'lose'; H.className=aw?'lose':''; tweenNum(A,Math.round(s.pa)); tweenNum(H,Math.round(s.ph));
+  const A=el.querySelector('[data-s="a"]'), H=el.querySelector('[data-s="h"]'); A.className=aw?'':'lose'; H.className=aw?'lose':''; tweenNum(A,s.ra); tweenNum(H,s.rh);
   el.querySelector('[data-t="a"]').classList.toggle('lose',!aw); el.querySelector('[data-t="h"]').classList.toggle('lose',aw);
   el.querySelector('[data-w="a"]').style.width=(s.wa*100)+'%'; el.querySelector('[data-w="h"]').style.width=(s.wh*100)+'%';
   const dk=g.market.dk; const fav=s.wh>=.5?g.home:g.away; el.querySelector('[data-m]').innerHTML=`<span class="lean">${fav} ${pct(Math.max(s.wh,s.wa))}</span>${dk?` · DK ${dk.home_spread<0?g.home+' '+dk.home_spread:g.away+' '+dk.away_spread} · ${dk.total}`:''}`; }
@@ -2491,7 +2522,7 @@ function ovInfoHTML(g,s,wx){ const dk=g.market.dk, sp=v=>v>0?'+'+v:String(v);
   const w=g.roof==='dome'?['Indoors','']:g.weather&&g.weather.temp!=null?[`${g.weather.temp}°`,[g.weather.wind!=null?`wind ${g.weather.wind}`:'',g.weather.precip?`rain ${g.weather.precip}%`:''].filter(Boolean).join(' · ')]:['—','no forecast yet'];
   const cells=cell('Kickoff',`${dayShort(g)} ${fmtTime(g.time)}`,esc(g.stadium||''))+cell('Weather',w[0],w[1])
     +cell('DraftKings',dk?`${dk.home_spread<0?g.home+' '+dk.home_spread:g.away+' '+sp(dk.away_spread)}`:'—',dk?`total ${dk.total}`:'not posted')
-    +cell('Model',`${Math.round(s.pa)}–${Math.round(s.ph)}`,`${s.spreadHome==null?'':(s.spreadHome<0?`${g.home} ${fmt1(s.spreadHome)}`:s.spreadHome>0?`${g.away} ${fmt1(-s.spreadHome)}`:'Even')+' · '}total ${fmt1(s.total)}`);
+    +cell('Model',`${s.ra}–${s.rh}`,`${s.spreadHome==null?'':(s.spreadHome<0?`${g.home} ${fmt1(s.spreadHome)}`:s.spreadHome>0?`${g.away} ${fmt1(-s.spreadHome)}`:'Even')+' · '}total ${fmt1(s.total)}`);
   const SN={OUT:'Out',D:'Doubtful',Q:'Questionable'};
   const qb=t=>{ const tm=g.teams[t], n=qbOf(tm), p=Object.values(D.players).find(x=>x.team===t&&x.name===n); return `<span class="ov2-qb">${chip(t)}<b>${esc(n)}</b>${p&&p.status==='Q'?'<i class="ov2-q">Q</i>':''}</span>`; };
   const notes=[g.away,g.home].filter(t=>g.teams[t].qb_note).map(t=>`<p class="ov2-note"><b>${t}</b> ${esc(g.teams[t].qb_note)}</p>`).join('');
@@ -2503,7 +2534,7 @@ function ovInfoHTML(g,s,wx){ const dk=g.market.dk, sp=v=>v>0?'+'+v:String(v);
    <div class="sec ov2"><h3>Injuries</h3>${inj}</div>`; }
 function gameView(g){ let team=g.away;
   const crest=t=>`<span class="crest ${LIGHTC.has(t)?'lt':''}" style="--tc:${TEAMC[t]}">${t}</span>`;
-  const build=()=>{ const s=gameStats(g); const dk=g.market.dk; const aw=s.pa>s.ph; const fav=s.wh>=.5?g.home:g.away;
+  const build=()=>{ const s=gameStats(g); const dk=g.market.dk; const aw=s.ra>s.rh; const fav=s.wh>=.5?g.home:g.away;
     const wx=g.roof==='dome'?'Indoors':g.weather&&g.weather.temp!=null?`${g.weather.temp}°${g.weather.wind!=null?`, wind ${g.weather.wind} mph`:''}${g.weather.precip!=null?`, rain ${g.weather.precip}%`:''}`:'Forecast not posted';
     const spTxt=v=>v==null?'—':(v<0?`${g.home} ${fmt1(v)}`:v>0?`${g.away} ${fmt1(-v)}`:'Even');
     const tLean=dk?(s.total>dk.total?'model higher':'model lower'):'';
@@ -2771,7 +2802,7 @@ function tdLadder(m){ const r=[1,2,3].map(k=>({k,p:k===1?m.po:cal(HMSim.pAtLeast
   return `<div class="sec"><h3>Touchdown chances</h3><div class="ladder">${r.map(x=>`<div class="rung"><span class="num"><b>${x.k}+</b></span><div class="pb"><i style="transform:scaleX(0);width:100%" data-grow="scaleX(${x.p.toFixed(3)})"></i></div><span class="r num">${pct(x.p)}</span><span class="r num muted">${x.h.n?x.h.k+'/'+x.h.n:'—'}</span></div>`).join('')}</div><p class="xs muted" style="margin:8px 0 0">Model chance of scoring at least that many, and games this season he did.</p></div>`; }
 /* v12.9g (Tristen): the prop tabs in a player card (and the game / kickoff tab strips) can be dragged sideways with the mouse,
    and a mouse wheel scrolls them sideways; a drag never counts as a tap on a tab */
-(()=>{ const SEL='.ptabs,.stg-tabs,.sl-pills'; let G=null;
+(()=>{ const SEL='.ptabs,.stg-tabs,.sl-pills,.wkstrip'; let G=null;
   document.addEventListener('pointerdown',e=>{ if(e.pointerType!=='mouse'||e.button!==0) return; const el=e.target.closest&&e.target.closest(SEL); if(!el||el.scrollWidth<=el.clientWidth+1) return;
     G={el,x:e.clientX,sl:el.scrollLeft,moved:false}; });
   document.addEventListener('pointermove',e=>{ if(!G) return; const dx=e.clientX-G.x; if(!G.moved&&Math.abs(dx)<5) return;
@@ -3010,16 +3041,24 @@ function renderRecord(){ if(!LOG){ $('#main').innerHTML='<div class="empty">Load
      <div class="card tile"><span class="k">Units</span><span class="v num ${S.u>=0?'pos':'neg'}">${sgnU(S.u)}</span><span class="s num">${(roi*100).toFixed(1)}% return per pick</span></div>
      <div class="card tile"><span class="k">Overs / unders</span><span class="v num" style="font-size:22px">${sides[0].w}–${sides[0].l} · ${sides[1].w}–${sides[1].l}</span><span class="s num">${sgnU(sides[0].u)} · ${sgnU(sides[1].u)}</span></div>
      <div class="card tile"><span class="k">Model side</span><span class="v num">${Au.length?Math.round(100*right/Au.length)+'%':'—'}</span><span class="s num">right on ${right} of ${Au.length} props</span></div></div>
-   <div class="sec"><h3>Units by week</h3><div class="card" style="padding:16px">${weekChart(byW)}</div></div>
+   <div class="sec"><div class="wk-hd"><h3>Units by week</h3>${byW.length>3?`<div class="wk-nav"><button type="button" class="ft-nav press" data-wkgo="-1" aria-label="Earlier weeks">${SVG_L}</button><button type="button" class="ft-nav press" data-wkgo="1" aria-label="Later weeks">${SVG_R}</button></div>`:''}</div><div class="card wkcard">${weekChart(byW)}</div></div>
    <div class="grid2" style="margin-top:14px"><div><div class="sec" style="margin-top:12px"><h3>By market</h3><div class="card tblw"><table class="tbl"><thead><tr><th>Market</th><th>Record</th><th>Hit</th><th>Units</th></tr></thead><tbody>${byM.map(x=>`<tr><td>${esc(MK[x.mk].label)}</td><td class="num">${x.w}–${x.l}</td><td class="num">${Math.round(100*x.w/x.n)}%</td><td class="num ${x.u>=0?'pos':'neg'}">${sgnU(x.u)}</td></tr>`).join('')}</tbody></table></div></div></div>
      <div><div class="sec" style="margin-top:12px"><h3>Calibration</h3><div class="card" style="padding:16px">${calChart(bands)}<p class="xs muted" style="margin:8px 0 0">Each dot is a band of the model's stated chance (across) against how often its side hit (up). On the line = honest chances; below = overconfident.</p></div></div></div></div>
    <div class="sec"><h3>Recent results</h3><div class="card">${recent.map(pickRow).join('')||'<div class="empty">Nothing graded yet.</div>'}</div></div></section>`;
   $('#main').querySelectorAll('.plk').forEach(b=>b.addEventListener('click',()=>{ const p=D.players[b.dataset.p]; if(p&&p.game&&D.games.some(g=>g.id===p.game)) expandUnder(b,b.dataset.p,b.dataset.mk); else toast('Past game: projection no longer loaded'); }));
-  grow($('#main')); }
-function weekChart(rows){ if(!rows.length) return '<div class="empty">No graded weeks yet.</div>'; const W=900,H=200,P=28; const mx=Math.max(5,...rows.map(r=>Math.abs(r.u))); const bw=(W-2*P)/rows.length; const y0=H/2;
-  return `<svg class="chart" style="max-width:${W}px;margin:0 auto" viewBox="0 0 ${W} ${H+18}" role="img" aria-label="Units won or lost by week"><line x1="${P}" x2="${W-P}" y1="${y0}" y2="${y0}" stroke="var(--line-2)"/>
-   ${rows.map((r,i)=>{ const h=Math.abs(r.u)/mx*(H/2-14); const x=P+i*bw+bw*.2, w=bw*.6; const y=r.u>=0?y0-h:y0; return `<rect x="${x}" y="${y}" width="${w}" height="${Math.max(1,h)}" rx="4" fill="var(--${r.u>=0?'good':'bad'})" opacity=".85" style="transform-box:fill-box;transform-origin:${r.u>=0?'bottom':'top'};transform:scaleY(.02)" data-grow="scaleY(1)"><title>Week ${r.wk}: ${r.w}–${r.l}, ${sgnU(r.u)}</title></rect>
-     <text x="${x+w/2}" y="${r.u>=0?y-6:y+h+13}" text-anchor="middle">${sgnU(r.u)}</text><text x="${x+w/2}" y="${H+14}" text-anchor="middle">Wk ${r.wk}</text>`; }).join('')}</svg>`; }
+  wkStrip($('#main')); grow($('#main')); }
+/* v13.12 (Nov 28, Tristen: "the unit by weeks box is hard to see ... scroll left and right and it shows 2/3 weeks at a time"):
+   one column per week in a sideways strip (3 on a phone, 4-5 on wider screens) that snaps a week at a time and opens on the
+   latest week; arrows, mouse drag and the wheel move it too. Bars share one scale (largest week = full height). */
+function weekChart(rows){ if(!rows.length) return '<div class="empty">No graded weeks yet.</div>'; const mx=Math.max(5,...rows.map(r=>Math.abs(r.u)));
+  return `<div class="wkstrip" role="list" aria-label="Units won or lost by week">${rows.map(r=>{ const up=r.u>=0, h=Math.max(3,Math.abs(r.u)/mx*48);
+    return `<div class="wkc" role="listitem" aria-label="Week ${r.wk}: ${r.w}–${r.l}, ${sgnU(r.u)}"><span class="wkc-h">Week ${r.wk}</span><span class="wkc-u num ${up?'pos':'neg'}">${sgnU(r.u)}</span><div class="wkc-plot" aria-hidden="true"><i class="wkc-bar ${up?'up':'dn'}" style="height:${h.toFixed(1)}%;transform:scaleY(.02)" data-grow="scaleY(1)"></i></div><span class="wkc-r num">${r.w}–${r.l}<span class="muted"> · ${r.n?Math.round(100*r.w/r.n):0}%</span></span></div>`; }).join('')}</div>`; }
+function wkStrip(root){ const el=root.querySelector('.wkstrip'); if(!el) return; const nav=root.querySelector('.wk-nav');
+  el.scrollLeft=el.scrollWidth;   /* open on the latest week */
+  const step=()=>{ const c=el.querySelector('.wkc'); return c?c.getBoundingClientRect().width+(parseFloat(getComputedStyle(el).columnGap)||0):el.clientWidth/3; };
+  const upd=()=>{ if(!nav) return; const [l,r]=nav.querySelectorAll('button'); l.disabled=el.scrollLeft<=2; r.disabled=el.scrollLeft+el.clientWidth>=el.scrollWidth-2; };
+  if(nav) nav.addEventListener('click',e=>{ const b=e.target.closest('[data-wkgo]'); if(!b) return; el.scrollBy({left:+b.dataset.wkgo*step(),behavior:RM()?'auto':'smooth'}); });
+  el.addEventListener('scroll',upd,{passive:true}); requestAnimationFrame(()=>{ el.scrollLeft=el.scrollWidth; upd(); }); }
 function calChart(b){ if(!b.length) return '<div class="empty">Not enough graded props.</div>'; const W=300,H=220,P=34; const X=v=>P+(v-.5)/(.4)*(W-P-10), Y=v=>H-P-(v-.4)/(.5)*(H-P-10);
   return `<svg class="chart" style="max-width:420px;margin:0 auto" viewBox="0 0 ${W} ${H}" role="img" aria-label="Stated chance vs actual hit rate"><line x1="${X(.5)}" y1="${Y(.5)}" x2="${X(.9)}" y2="${Y(.9)}" stroke="var(--line-2)" stroke-dasharray="4 4"/>
    ${[.5,.6,.7,.8,.9].map(v=>`<text x="${X(v)}" y="${H-P+16}" text-anchor="middle">${Math.round(v*100)}</text>`).join('')}${[.4,.5,.6,.7,.8,.9].map(v=>`<text x="${P-6}" y="${Y(v)+4}" text-anchor="end">${Math.round(v*100)}</text>`).join('')}
@@ -4296,7 +4335,7 @@ function schedPre(){ clearTimeout(PRE_T); PRE_T=setTimeout(()=>{ const ric=windo
 function heroStatus(g,s){ const S=gState(g); if(S.st==='up') return ''; const r=S.pk.n?S.pk:S.all;
   const pw=s?(s.wh>=.5?g.home:g.away):null, aw=S.sc?(S.sc.a>S.sc.h?g.away:S.sc.h>S.sc.a?g.home:null):null;
   /* v12.3: finished games show the final score as the big numbers (like their slate card); the projection sits here */
-  return `<div class="gres" data-st="${S.st}">${gsBadge(S.st)}<span class="gres-t">${S.sc&&s?`Projected <b class="num">${Math.round(s.pa)}–${Math.round(s.ph)}</b>${aw?(aw===pw?' <span class="ft-ok">✓</span>':' <span class="ft-no">✗</span>'):''}`:S.sc?`Final <b class="num">${g.away} ${S.sc.a}, ${g.home} ${S.sc.h}</b>`:S.st==='live'?`Kicked off ${fmtTime(g.time)} · bets grade after the final`:'Waiting on the final score'}</span>${S.st==='graded'&&r.n?`<span class="gres-r num">${S.pk.n?'Picks':'Bets'} ${r.w}–${r.l} <b class="${r.u>=0?'pos':'neg'}">${sgnU(r.u)}</b></span>`:''}</div>`; }
+  return `<div class="gres" data-st="${S.st}">${gsBadge(S.st)}<span class="gres-t">${S.sc&&s?`Projected <b class="num">${s.ra}–${s.rh}</b>${aw?(aw===pw?' <span class="ft-ok">✓</span>':' <span class="ft-no">✗</span>'):''}`:S.sc?`Final <b class="num">${g.away} ${S.sc.a}, ${g.home} ${S.sc.h}</b>`:S.st==='live'?`Kicked off ${fmtTime(g.time)} · bets grade after the final`:'Waiting on the final score'}</span>${S.st==='graded'&&r.n?`<span class="gres-r num">${S.pk.n?'Picks':'Bets'} ${r.w}–${r.l} <b class="${r.u>=0?'pos':'neg'}">${sgnU(r.u)}</b></span>`:''}</div>`; }
 const gsBadge=st=>`<span class="gs-badge" data-st="${st}">${GST_ICON[st]}${GST_L[st]}</span>`;
 const gsTrack=st=>{ const c=GST_K.indexOf(st); return `<span class="ft-prog" aria-hidden="true">${GST_K.map((k,j)=>`<span class="${j<c?'on':j===c?'on cur':''}" style="--k:${j}"><i></i><b>${GST_L[k]}</b></span>`).join('')}</span>`; };
 const wlBar=r=>r.n?`<span class="ft-wl" aria-hidden="true"><i style="width:${(100*r.w/r.n).toFixed(1)}%"></i></span>`:'';
@@ -4320,11 +4359,11 @@ const shareP=wa=>{ wa=Math.max(.3,Math.min(.7,wa));   /* v12.9d: each team keeps
 const shareVars=wa=>`--wa:${wa.toFixed(3)};--wp:${shareP(wa).toFixed(3)}`;
 function setShare(el,wa){ if(!el) return; el.style.setProperty('--wa',wa.toFixed(3)); el.style.setProperty('--wp',shareP(wa).toFixed(3)); }
 function ftFill(f,g,s){ const w=f.querySelector('.ft-w'); if(!w) return; setShare(f,s.wa);
-  if(f.dataset.fin!=='1'){ const a=f.querySelector('[data-fs="a"]'), h=f.querySelector('[data-fs="h"]'); tweenNum(a,Math.round(s.pa)); tweenNum(h,Math.round(s.ph));
-    a.classList.toggle('lose',s.pa<s.ph); h.classList.toggle('lose',s.ph<s.pa); const b=f.querySelector('.ft-bar i'); if(b) b.style.width=(s.wa*100)+'%';
+  if(f.dataset.fin!=='1'){ const a=f.querySelector('[data-fs="a"]'), h=f.querySelector('[data-fs="h"]'); tweenNum(a,s.ra); tweenNum(h,s.rh);
+    a.classList.toggle('lose',s.ra<s.rh); h.classList.toggle('lose',s.rh<s.ra); const b=f.querySelector('.ft-bar i'); if(b) b.style.width=(s.wa*100)+'%';
     const fav=s.wh>=.5?g.home:g.away; w.textContent=`${TEAMN[fav]||fav} ${pct(Math.max(s.wa,s.wh))} to win · total ${fmt1(s.total)}`; return; }
   const sc=scoreOf(g), pw=s.wh>=.5?g.home:g.away, aw=sc?(sc.a>sc.h?g.away:sc.h>sc.a?g.home:null):null;
-  w.innerHTML=`Projected ${Math.round(s.pa)}–${Math.round(s.ph)} · model had ${esc(TEAMN[pw]||pw)} ${pct(Math.max(s.wa,s.wh))}${aw?(aw===pw?' <span class="ft-ok">✓ called it</span>':' <span class="ft-no">✗ missed</span>'):''}`; }
+  w.innerHTML=`Projected ${s.ra}–${s.rh} · model had ${esc(TEAMN[pw]||pw)} ${pct(Math.max(s.wa,s.wh))}${aw?(aw===pw?' <span class="ft-ok">✓ called it</span>':' <span class="ft-no">✗ missed</span>'):''}`; }
 function featHTML(gs){ const SS=gs.map(g=>gState(g)), cnt={}; SS.forEach(S=>cnt[S.st]=(cnt[S.st]||0)+1);
   return `<div class="feat"><div class="ft-track" id="ftTrack" tabindex="-1">${gs.map((g,i)=>{ const S=SS[i]; return `<button type="button" class="ft" data-fg="${g.id}" data-st="${S.st}" data-fin="${S.sc?1:0}" data-sig="${ftSig(S)}" aria-label="${esc(ftLabel(g,S))}" style="--ta:${TEAMC[g.away]};--ta2:${awayC(g.away,g.home)};--th:${TEAMC[g.home]}">${ftInner(g,S)}</button>`; }).join('')}</div>
    ${gs.length>1?`<div class="ft-pager"><button type="button" class="ft-nav press" data-fgo="-1" aria-label="Previous game">${SVG_L}</button><div class="ft-dots" id="ftDots">${gs.map((g,i)=>`<button type="button" data-fd="${i}" data-st="${SS[i].st}" aria-label="${esc(g.away)} at ${esc(g.home)}, ${GST_L[SS[i].st]}"></button>`).join('')}</div><button type="button" class="ft-nav press" data-fgo="1" aria-label="Next game">${SVG_R}</button></div>`:''}
@@ -4468,7 +4507,7 @@ function cascadeIn(items,delay){ if(RM()) return; const H=innerHeight; let i=0;
     c.animate([{opacity:0,transform:'translateY(-12px)'},{opacity:1,transform:'none'}],{duration:440,delay:delay+i++*36,easing:'cubic-bezier(.22,1,.36,1)',fill:'backwards'}); }); }
 function stageMini(g){ const s=SIM[g.id]?gameStats(g):null; const m=STG&&STG.el.querySelector('.stg-mini'); if(!m) return; const sc=scoreOf(g);
   m.style.setProperty('--ta',TEAMC[g.away]); m.style.setProperty('--th',TEAMC[g.home]);
-  const A=sc?sc.a:s?Math.round(s.pa):'–', H=sc?sc.h:s?Math.round(s.ph):'–';
+  const A=sc?sc.a:s?s.ra:'–', H=sc?sc.h:s?s.rh:'–';
   m.innerHTML=`<button type="button" class="sm-x press" data-sx tabindex="-1" aria-label="Close the game and zoom back out to the slate">${SVG_ZOUT}</button><span class="sm-t">${chip(g.away)}<b class="num">${A}</b></span><span class="sm-mid xs num">${sc?'Final':s?`${pct(Math.max(s.wa,s.wh))} ${s.wh>=.5?g.home:g.away}`:''}</span><span class="sm-t r"><b class="num">${H}</b>${chip(g.home)}</span>`; }
 function stageScroll(pg){ const hero=pg.querySelector('.ghx'), m=STG&&STG.el.querySelector('.stg-mini'); if(!hero) return; let raf=0, H=0, last=-1;
   const f=()=>{ raf=0; if(!STG||STG.pg!==pg||STG.closing) return; if(!H) H=Math.max(120,hero.offsetHeight-40); const y=pg.scrollTop, p=Math.max(0,Math.min(1,y/H)); if(Math.abs(p-last)<.002&&p>0&&p<1) return; last=p;
