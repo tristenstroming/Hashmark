@@ -1969,6 +1969,17 @@ html.vt-tab::view-transition-new(root){animation:tabIn .5s cubic-bezier(.32,.72,
 .bx-sum b{font:700 17px/1 var(--disp);color:var(--ink);margin-right:2px}
 .bx-foot{margin:8px 14px 12px}
 @media (max-width:560px){ .pl-ctl{width:100%;justify-content:space-between} .bx-sum{padding:12px 12px 4px} .bx-foot{margin:8px 12px 12px} }
+
+/* Dec 2: a slate card a game closes onto under the mouse is drawn hovered at once (the header lands in that look), not plain and then
+   fading to the hover colours after landing */
+@media (hover:hover){ .ft.hv .ft-go{background:#fff;color:#120e26;transition:none} .ft.hv .ft-go svg{transform:translateX(3px);transition:none} }
+/* Dec 2: the header's Close pill shows its focus ring only for keyboard users, and never while the card is going back (the ring
+   vanished on the last frame) */
+html:not(.kbd) .gcard .ft-go.gx:focus-visible,html.stg-closing .gcard .ft-go.gx:focus-visible{outline:none}
+/* Dec 2: while the slate is pushed past the screen's edges (the camera move), it must not count as content wider than the screen:
+   on phones that briefly made the page wider than the screen, and the bottom tab bar (pinned to the screen) sat ~30 px lower until
+   the game had fully closed, then jumped back up */
+html.stg-prep,html.stg-anim,html.stg-closing,html.stg-on{overflow-x:clip}
 </style>
 
 <header class="top"><div class="top-in">
@@ -3910,6 +3921,11 @@ const STG_T=560, STG_C=440, STG_CE='cubic-bezier(.32,.72,0,1)', STG_R=18, STG_ZT
    which is close to a critically damped spring: it starts moving on the first frame without a jump and settles without a
    bounce. Nothing is staged after it (no sections dropping in, no bar sliding down, no fading wash over the slate). */
 const STG_OT=600, STG_CT=480, STG_OE='cubic-bezier(.25,.1,.05,1)';
+/* Dec 2 (v13.14, Tristen: the slate's boxes should come back the way they went, not appear at once when Close is tapped): closing a
+   slate card is the open played back: the game's rows go first, the game's background goes early, and the slate is then seen being
+   pulled back in from past the screen's edges under the lifting dim while the card settles into it. The pull-back eases in and out
+   (a fast start, as on the open, happened behind the game's background and the slate just appeared in place) */
+const STG_CT2=560, STG_CE2='cubic-bezier(.4,0,.2,1)';
 function stgDim(on,T,E){ const s=document.querySelector('.stg-scrim'); if(!s) return; const html=document.documentElement;
   const dark=html.getAttribute('data-theme')==='dark'||(!html.getAttribute('data-theme')&&matchMedia('(prefers-color-scheme: dark)').matches);
   const from=parseFloat(getComputedStyle(s).opacity)||0, to=on?(dark?.55:.36):0; s.getAnimations().forEach(a=>a.cancel()); s.style.opacity=String(to);
@@ -3917,10 +3933,13 @@ function stgDim(on,T,E){ const s=document.querySelector('.stg-scrim'); if(!s) re
 /* the game bar's contents arrive with the surface (the bar itself is part of it, revealed as it reaches the top) */
 /* v13.1: the header card's pill: "Open game" (as on the slate card) turns into "Close" while opening, and back while closing */
 function goSwap(go,open,T,from,to){ if(!go||RM()) return; const o=go.querySelector('.gx-o'), c=go.querySelector('.gx-c'); if(!o||!c) return;
+  const op=[+getComputedStyle(o).opacity,+getComputedStyle(c).opacity];
   [go,o,c].forEach(x=>x.getAnimations().forEach(a=>a.cancel()));
   if(open){ o.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateY(-5px)',offset:.15},{opacity:0,transform:'translateY(-5px)'}],{duration:T,easing:'linear'}); c.animate([{opacity:0,transform:'translateY(5px)'},{opacity:0,transform:'translateY(5px)',offset:.17},{opacity:1,transform:'none',offset:.42},{opacity:1,transform:'none'}],{duration:T,easing:'linear'});
     if(from&&to&&(from.b!==to.b||from.c!==to.c)) go.animate([{backgroundColor:from.b,color:from.c},{backgroundColor:to.b,color:to.c,offset:.35},{backgroundColor:to.b,color:to.c}],{duration:T,easing:'linear'}).onfinish=()=>{ const y=o.querySelector('svg'); if(y) y.style.transform=''; }; }
-  else { c.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateY(5px)',offset:.3},{opacity:0,transform:'translateY(5px)'}],{duration:T,easing:'linear',fill:'forwards'}); o.animate([{opacity:0,transform:'translateY(-5px)'},{opacity:0,transform:'translateY(-5px)',offset:.45},{opacity:1,transform:'none'}],{duration:T,easing:'linear',fill:'forwards'});
+  else { /* Dec 2: "Close" is gone by 22% and "Open game" starts there (the pill used to be empty for ~70 ms), fully back by 55% */
+    const oo=op[0], oc=op[1];
+    c.animate([{opacity:oc,transform:'none'},{opacity:0,transform:'translateY(5px)',offset:.22},{opacity:0,transform:'translateY(5px)'}],{duration:T,easing:'linear',fill:'forwards'}); o.animate([{opacity:oo,transform:oo>.5?'none':'translateY(-5px)'},{opacity:oo,transform:oo>.5?'none':'translateY(-5px)',offset:.22},{opacity:1,transform:'none',offset:.55},{opacity:1,transform:'none'}],{duration:T,easing:'linear',fill:'forwards'});
     if(from&&to) go.animate([{backgroundColor:from.b,color:from.c},{backgroundColor:to.b,color:to.c,offset:.5},{backgroundColor:to.b,color:to.c}],{duration:T,easing:'linear',fill:'forwards'}); } }
 function barFade(el,on,T){ if(RM()||!matchMedia('(hover:hover) and (pointer:fine)').matches) return; el.querySelectorAll('.stg-edge').forEach(x=>{ x.getAnimations().forEach(a=>a.cancel());
   x.animate(on?[{opacity:0},{opacity:0,offset:.3},{opacity:1}]:[{opacity:1},{opacity:0,offset:.4},{opacity:0}],{duration:T,easing:'linear',fill:on?'backwards':'forwards'}); }); }
@@ -3983,12 +4002,15 @@ function camOf(e,m,raw){ const r=e.getBoundingClientRect(); if(!r.width||!r.heig
 function camMove(m,open,T,E){ if(RM()) return []; const A=[];
   /* v13.3: the phone's tab bar is pinned to the screen, not part of the scene: it slides down out of the way instead of riding the
      camera up into the middle of the screen */
-  document.querySelectorAll('.tabbar').forEach(e=>{ e.getAnimations().forEach(a=>{ if(a.id==='cam') a.cancel(); }); const r=e.getBoundingClientRect(); if(!r.width||!r.height) return;
-    const off=`translateY(${(innerHeight-r.top+12).toFixed(0)}px)`, a=e.animate(open?[{transform:'none'},{transform:off}]:[{transform:off},{transform:'none'}],{duration:T*(open?.55:1),easing:open?'cubic-bezier(.4,0,.6,1)':STG_OE,fill:'forwards'}); a.id='cam'; A.push(a); });
-  document.querySelectorAll('main, .top').forEach(e=>{ e.getAnimations().forEach(a=>{ if(a.id==='cam') a.cancel(); }); const c=camOf(e,m,E==='spring'); if(!c) return;
+  /* Dec 2: each layer starts from where it is drawn right now, so closing in the middle of the open (or the reverse) turns around
+     smoothly instead of jumping to the far end first */
+  const nowT=e=>{ const run=e.getAnimations().filter(a=>a.id==='cam'); const t=run.length?getComputedStyle(e).transform:null; run.forEach(a=>a.cancel()); return t&&t!=='none'?t:null; };
+  document.querySelectorAll('.tabbar').forEach(e=>{ const now=nowT(e); const r=e.getBoundingClientRect(); if(!r.width||!r.height) return;
+    const off=`translateY(${(innerHeight-r.top+12).toFixed(0)}px)`, a=e.animate(open?[{transform:now||'none'},{transform:off}]:[{transform:now||off},{transform:'none'}],open?{duration:T*.55,easing:'cubic-bezier(.4,0,.6,1)',fill:'forwards'}:{duration:T*.55,delay:T*.45,easing:'cubic-bezier(.4,0,.6,1)',fill:'both'}); a.id='cam'; A.push(a); });
+  document.querySelectorAll('main, .top').forEach(e=>{ const now=nowT(e); const c=camOf(e,m,E==='spring'); if(!c) return;
     e.style.transformOrigin='0 0';
     const a=E==='spring'?e.animate(springFrames(p=>({transform:`translate(${(c.a*p).toFixed(2)}px,${(c.b*p).toFixed(2)}px) scale(${(1+(c.s-1)*p).toFixed(5)})`})),{duration:T,easing:'linear',fill:'forwards'})
-      :e.animate(open?[{transform:'none'},{transform:c}]:[{transform:c},{transform:'none'}],{duration:T,easing:E,fill:'forwards'}); a.id='cam'; A.push(a); });
+      :e.animate(open?[{transform:now||'none'},{transform:c}]:[{transform:now||c},{transform:'none'}],{duration:T,easing:E,fill:'forwards'}); a.id='cam'; A.push(a); });
   return A; }
 /* v13.2 (Nov 25, Tristen: the card should "pop out" to fill the screen, then the game's information and player cards cascade
    down): the card's move is a spring with a little overshoot (about 8%: it grows a touch past full size and settles back), sampled
@@ -4011,7 +4033,7 @@ function dropItems(pg,scr){ const H=innerHeight, out=[], ROW='.ov2-pk,.ov2-c,.ov
 /* each drops in from a little above, one after another, with a small settle at the bottom; returns when the last one lands */
 function dropIn(items,d0){ if(RM()||!items) return 0; let end=0;
   items.forEach((c,i)=>{ const d=d0+i*40; c.getAnimations().forEach(a=>{ if(a.id==='drop') a.cancel(); });
-    const a=c.animate([{opacity:0,transform:'translateY(-28px)'},{opacity:1,transform:'none'}],{duration:500,delay:d,easing:'cubic-bezier(.25,1.35,.5,1)',fill:'backwards'}); a.id='drop'; end=d+500; });
+    const a=c.animate([{opacity:0,transform:'translateY(-18px)'},{opacity:1,transform:'none'}],{duration:460,delay:d,easing:'cubic-bezier(.2,.7,.2,1)',fill:'backwards'}); a.id='drop'; end=d+460; });   /* Dec 2: no overshoot (was a bounce at the bottom) */
   (items.frames||[]).forEach(f=>{ const a=f.el.animate([{opacity:0},{opacity:1}],{duration:220,delay:d0+Math.min(f.at,items.length-1)*40,easing:'ease-out',fill:'backwards'}); a.id='drop'; });
   return end; }
 /* closing: they lift away from the bottom up while the card shrinks back */
@@ -4021,12 +4043,16 @@ const bgT=c=>{ const m=String(c).match(/[\d.]+/g); return m&&m.length>=3?`rgba($
 function dropMark(pg,items,on){ if(!pg) return; pg.classList.toggle('dropping',on); if(on){ (items||[]).forEach(c=>c.classList.add('drop-v')); ((items&&items.frames)||[]).forEach(f=>f.el.classList.add('drop-v')); }
   else pg.querySelectorAll('.drop-v').forEach(x=>x.classList.remove('drop-v')); }
 /* v13.4: the header card's top corners between round (the slate card's, same as its own bottom corners) and their resting value */
-function cornerMove(hc,open,T,E){ if(!hc||RM()) return; hc.getAnimations().forEach(a=>{ if(a.id==='corner') a.cancel(); }); const cs=getComputedStyle(hc), rt=parseFloat(cs.borderTopLeftRadius)||0, rb=parseFloat(cs.borderBottomLeftRadius)||0;
-  if(rb-rt<.5) return; const R=r=>({borderTopLeftRadius:r+'px',borderTopRightRadius:r+'px'});
-  const a=hc.animate(open?[R(rb),R(rt)]:[R(rt),R(rb)],{duration:T,easing:E,fill:open?'none':'forwards'}); a.id='corner'; }
-function dropOut(items,T){ if(RM()||!items) return; const n=items.length;
-  items.forEach((c,i)=>{ c.getAnimations().forEach(a=>{ if(a.id==='drop') a.cancel(); }); c.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateY(-16px)'}],{duration:Math.min(210,T*.45),delay:(n-1-i)*14,easing:'cubic-bezier(.4,0,1,1)',fill:'forwards'}); });
-  (items.frames||[]).forEach(f=>f.el.animate([{opacity:1},{opacity:0}],{duration:Math.min(210,T*.45)+n*14,easing:'ease-in',fill:'forwards'})); }
+function cornerMove(hc,open,T,E){ if(!hc||RM()) return; const run=hc.getAnimations().filter(a=>a.id==='corner'), now=run.length?parseFloat(getComputedStyle(hc).borderTopLeftRadius):null; run.forEach(a=>a.cancel());
+  const cs=getComputedStyle(hc), rt=parseFloat(cs.borderTopLeftRadius)||0, rb=parseFloat(cs.borderBottomLeftRadius)||0;
+  if(rb-rt<.5) return; const R=r=>({borderTopLeftRadius:r+'px',borderTopRightRadius:r+'px'}), from=now!=null&&isFinite(now)?now:(open?rb:rt);
+  const a=hc.animate([R(from),R(open?rt:rb)],{duration:T,easing:E,fill:open?'none':'forwards'}); a.id='corner'; }
+/* Dec 2: they start from where they are (a close during the drop-in) and are all gone by ~38% of the close, before the page's
+   background fades and the slate shows through (they used to still be leaving over the slate's own rows) */
+function dropOut(items,T,f){ if(RM()||!items) return; const n=items.length, d=T*.3*(f||1), st=n>1?Math.min(10,T*.06*(f||1)/(n-1)):0;
+  items.forEach((c,i)=>{ const cs=getComputedStyle(c), o0=+cs.opacity, t0=cs.transform; c.getAnimations().forEach(a=>{ if(a.id==='drop') a.cancel(); });
+    c.animate([{opacity:o0,transform:t0&&t0!=='none'?t0:'none'},{opacity:0,transform:'translateY(-10px)'}],{duration:d,delay:(n-1-i)*st,easing:'cubic-bezier(.4,0,.6,1)',fill:'both'}); });
+  (items.frames||[]).forEach(f=>{ const o0=+getComputedStyle(f.el).opacity; f.el.getAnimations().forEach(a=>{ if(a.id==='drop') a.cancel(); }); f.el.animate([{opacity:o0},{opacity:0}],{duration:d+(n-1)*st,easing:'ease-in',fill:'both'}); }); }
 function camEnd(){ document.querySelectorAll('main, .top, .tabbar').forEach(e=>{ e.getAnimations().forEach(a=>{ if(a.id==='cam') a.cancel(); }); e.style.transformOrigin=''; }); }
 /* v12.6: the press a card is under right now (:active scale, desktop hover lift), as a map from its real layout box L to
    where it is drawn (S). null when it isn't transformed, or is transformed in a way this doesn't cover */
@@ -4043,6 +4069,11 @@ function pressOf(src,S){ try{ const cs=getComputedStyle(src); let M=new DOMMatri
 /* while the page grows over it, the card stays at the size it was pressed to (springing back, its rim showed past the growing page) */
 function pressHold(el,on){ if(on){ const t=getComputedStyle(el).transform; el.style.transition='none'; el.style.transform=t; el.dataset.held='1'; }
   else if(el.dataset.held){ delete el.dataset.held; el.style.transform=''; void el.offsetWidth; el.style.transition=''; } }
+/* Dec 2: where the mouse is (a slate card a closing game lands under the pointer is shown hovered from the first frame) */
+let PTR=null; ['pointermove','pointerdown'].forEach(t=>addEventListener(t,e=>{ PTR={x:e.clientX,y:e.clientY,m:e.pointerType==='mouse'}; },{passive:true,capture:true}));
+function hoverHold(c){ if(!c||c.classList.contains('hv')) return; c.classList.add('hv');
+  const off=()=>{ if(c.matches(':hover')) return; c.classList.remove('hv'); removeEventListener('pointermove',off,true); };
+  setTimeout(()=>addEventListener('pointermove',off,{passive:true,capture:true}),STG_CT+60); }
 function openStage(gid,src){ if(STG||!D) return; const gs=stageOrder(), i=gs.findIndex(x=>x.id===gid); if(i<0) return; closePlayer(true); tip(null);
   const html=document.documentElement, W=html.clientWidth||innerWidth, H=html.clientHeight||innerHeight, S=src&&src.isConnected?src.getBoundingClientRect():null, anim=!RM()&&S&&S.width>0&&S.bottom>0&&S.top<H;
   /* v12.6: a finger tap leaves the card pressed (scaled down a little) when the click arrives. The card copy and the travelling
@@ -4076,7 +4107,15 @@ function openStage(gid,src){ if(STG||!D) return; const gs=stageOrder(), i=gs.fin
     /* v13.2: 1) the card pops out to fill the screen (spring), the slate pushing past behind it; 2) once it has nearly arrived, the
        game's information drops down under it row by row: the tabs, the picks or the player cards, the game facts */
     dropMark(pg,DROP,true);
-    raf2(()=>{ if(!STG||STG.el!==el||STG.closing) return; const T=STG_PT;
+    /* Dec 2: until the move starts (two frames, longer on a slow phone) the header's pill shows exactly what the card's pill showed:
+       "Open game" in its colours (it showed "Close" there, so the label flickered Open game -> Close -> Open game -> Close) */
+    const gxo=go&&go.querySelector('.gx-o'), gxc=go&&go.querySelector('.gx-c'), gxHold=on=>{ if(!gxo||!gxc) return;
+      gxo.style.opacity=on?'1':''; gxc.style.opacity=on?'0':''; go.style.backgroundColor=on&&goFrom?goFrom.b:''; go.style.color=on&&goFrom?goFrom.c:''; };
+    gxHold(true);
+    /* Dec 2: the slate card hides under its header from the first frame: one card, one shadow (both used to be drawn, so the
+       shadow darkened the moment the card was tapped and lightened the moment it landed back) */
+    src.classList.add('lifted');
+    raf2(()=>{ if(!STG||STG.el!==el||STG.closing){ gxHold(false); return; } const T=STG_OT;
       el.classList.remove('pre'); html.classList.add('stg-on','stg-anim');
       /* v13.3 (Tristen: no white box expanding around the card): nothing is clipped and nothing grows but the card. Only the
          card is shown while it pops out over the dimmed slate; the game's own background then fades in (whole screen, no edges)
@@ -4085,11 +4124,12 @@ function openStage(gid,src){ if(STG||!D) return; const gs=stageOrder(), i=gs.fin
       const bga=el.animate([{backgroundColor:bgT(bg)},{backgroundColor:bg}],{duration:300,delay:T*.2,easing:'ease-out',fill:'both'}); bga.id='bg';
       /* v13.4 (Tristen: no pointy corners): on phones the header's top corners are square (it sits edge to edge at the top of the
          screen). With no clip rounding them any more, they start as the slate card's round corners and square off as it arrives */
-      cornerMove(hc,1,T*.7,STG_OE);
-      pg.style.transform=''; pg.animate(springFrames(p=>({transform:mapAt(m,p)})),{duration:T,easing:'linear'}).onfinish=()=>{ pg.style.transformOrigin=''; };
-      /* the pop: the card swells a little as it leaves the slate and settles as it lands */
-      if(!RM()){ hero.style.transformOrigin='50% 50%'; hero.animate([{transform:'none'},{transform:'scale(1.035)',offset:.28},{transform:'none'}],{duration:T*.7,easing:'cubic-bezier(.3,0,.3,1)'}).onfinish=()=>{ hero.style.transformOrigin=''; }; }
-      camMove(m,1,T,'spring'); stgDim(1,T*.8,STG_OE); barFade(el,1,T); goSwap(go,1,T,goFrom,goTo);
+      /* Dec 2 (Tristen: no snapping; the card should change shape cleanly): the shape, its corners and the camera all ride one
+         curve with no overshoot (the v13.2 spring grew the card past full size and the 3.5% swell pulsed it; both read as a snap
+         into place). Closing is the same move backwards on the same curve. */
+      gxHold(false); cornerMove(hc,1,T,STG_OE);
+      pg.style.transform=''; const pa=pg.animate([{transform:m.t},{transform:'none'}],{duration:T,easing:STG_OE}); pa.id='zoom'; pa.onfinish=()=>{ pg.style.transformOrigin=''; };
+      camMove(m,1,T,STG_OE); stgDim(1,T*.8,STG_OE); barFade(el,1,T); goSwap(go,1,T,goFrom,goTo);
       const end=Math.max(T,dropIn(DROP,T*.36)); setTimeout(()=>html.classList.remove('stg-anim'),end+60);
       setTimeout(()=>{ if(!pg.isConnected) return; dropMark(pg,null,false); pg.style.backgroundColor=''; if(STG&&STG.el===el&&!STG.closing){ el.style.backgroundColor=''; bga.cancel(); } },end+40);
       setTimeout(()=>{ if(STG&&STG.el===el) STG.busy=0; },T); grow(pg); setTimeout(fin,end+40); });   /* swipes / arrows work once the card has landed, while the rows still drop */
@@ -4119,9 +4159,9 @@ function closeStage(instant){ if(!STG||STG.closing) return; const {el,gs,i,pg}=S
   const tr=$('#ftTrack'), ft=fromRow&&rowOk?null:document.querySelector(`.ft[data-fg="${g.id}"]`);
   if(ft&&tr&&tr._go){ const j=tr._idx(g.id); if(j!==tr._cur()) tr._go(j,true); }
   boardHidden(false);
-  const done=()=>{ el.remove(); STG=null; schedPre(); { const s=document.querySelector('.stg-scrim'); if(s){ s.getAnimations().forEach(a=>a.cancel()); s.style.opacity=''; } } html.classList.remove('stg-on','stg-full','stg-snap','stg-anim','stg-closing','stg-prep'); camEnd(); document.body.style.overflow=''; document.querySelectorAll('.game.lifted,.ft.lifted').forEach(c=>{ c.classList.remove('lifted');
+  const done=()=>{ const flat=STG&&STG.flat; el.remove(); STG=null; schedPre(); { const s=document.querySelector('.stg-scrim'); if(s){ s.getAnimations().forEach(a=>a.cancel()); s.style.opacity=''; } } html.classList.remove('stg-on','stg-full','stg-snap','stg-anim','stg-closing','stg-prep'); camEnd(); document.body.style.overflow=''; document.querySelectorAll('.game.lifted,.ft.lifted').forEach(c=>{ c.classList.remove('lifted');
       /* v12.7: the copy was clipped to the card, so the card's own drop shadow eases in instead of appearing at once */
-      if(!RM()){ const bs=getComputedStyle(c).boxShadow; if(bs&&bs!=='none') c.animate([{boxShadow:bs.replace(/rgba?\([^)]*\)/g,'rgba(0,0,0,0)')},{boxShadow:bs}],{duration:300,easing:'ease-out'}); } }); };
+      if(!RM()&&!flat){ const bs=getComputedStyle(c).boxShadow; if(bs&&bs!=='none') c.animate([{boxShadow:bs.replace(/rgba?\([^)]*\)/g,'rgba(0,0,0,0)')},{boxShadow:bs}],{duration:300,easing:'ease-out'}); } }); };
   const refocus=c=>{ if(c&&c.isConnected) c.focus({preventScroll:true}); };
   html.classList.remove('stg-full');
   if(instant||RM()){ done(); if(!instant) refocus(ft||cardOf(g.id)); return; }
@@ -4151,25 +4191,35 @@ function closeStage(instant){ if(!STG||STG.closing) return; const {el,gs,i,pg}=S
      place. If the page was scrolled, it scrolls back to the top on the same clock (the header un-collapsing as it comes back
      into view), so it is the header that lands on the card. The card itself waits under the surface, so its shadow appears
      around the edges as they reach it. */
-  if(src.classList.contains('ft')&&hero&&sc<=innerHeight*1.5){ const T=STG_CT, E=STG_OE, gp=pg.querySelector('.gpad'), tabs=pg.querySelector('.stg-tabs');
+  /* Dec 2: any scroll depth takes this path (it was limited to 1.5 screens; farther than that a flat copy of the card shrank back
+     with its contents blank until halfway and faded in late). A long scroll's rows leave faster, before they move far. */
+  if(src.classList.contains('ft')&&hero){ const T=STG_CT2, E=STG_CE2, gp=pg.querySelector('.gpad'), tabs=pg.querySelector('.stg-tabs');
     const h0={t:hero.style.transform||'none',o:hero.style.opacity||'1'}, tb0=tabs?tabs.getBoundingClientRect().top:0, OUT=dropItems(pg,true);
-    dropOut(OUT,T);   /* v13.2: the game's rows lift away (bottom first) as the card heads back */
+    dropOut(OUT,T,sc>innerHeight*.75?.4:.57);   /* v13.14: the game's rows are gone by ~22% */
+    stgDim(0,T,E);   /* v13.2: the game's rows lift away (bottom first) as the card heads back */
     /* v13.3: and the page's background fades away under them (no box closing in): only the card goes back into the slate */
     { const bg=getComputedStyle(el).backgroundColor; el.getAnimations().forEach(a=>{ if(a.id==='bg') a.cancel(); }); el.style.clipPath=''; pg.style.backgroundColor='transparent'; dropMark(pg,OUT,true);
-      el.animate([{backgroundColor:bg},{backgroundColor:bgT(bg)}],{duration:T*.5,easing:'ease-in',fill:'forwards'}); }
+      /* v13.14: the background goes early (5%-40%), while the slate is still pushed out past the edges, so its boxes are seen coming
+         back in (the open covers them the same way, 20%-70%) */
+      el.animate([{backgroundColor:bg},{backgroundColor:bgT(bg)}],{duration:T*.35,delay:T*.05,easing:'cubic-bezier(.4,0,.6,1)',fill:'both'}); }
     hero.style.transform=''; hero.style.opacity=''; if(sc>0) pg.scrollTop=0;
     const hr=hero.getBoundingClientRect();
     if(hr.width&&hr.height){ const A1={left:hr.left,top:hr.top,width:hr.width,height:hr.height}, m1=mapTo(S,A1,pgTop), hc=hero.firstElementChild, go=hc&&hc.querySelector('.ft-go'), o={duration:T,easing:E,fill:'forwards'};
-      if(hc){ beamSync(hc,src); cornerMove(hc,0,T,E); } src.classList.remove('lifted'); html.classList.add('stg-prep'); camMove(m1,0,T,E);
+      /* Dec 2: the slate card stays hidden under the header until the very last frame, when the header is exactly on it and the two
+         swap in the same frame (one shadow all the way; it used to be drawn twice and then drop to one at the end) */
+      if(hc){ beamSync(hc,src); cornerMove(hc,0,T,E); } STG.flat=1; html.classList.add('stg-prep'); camMove(m1,0,T,E);
       const pa=pg.animate([{transform:cur},{transform:m1.t}],o);
       /* the scroll-back finishes in the first 60% so the header is home before the edges close in on it */
-      const o2={duration:T*.6,easing:E,fill:'forwards'};
+      const o2={duration:T*.6,easing:STG_OE,fill:'forwards'};
       if(sc>0&&gp){ const tb1=tabs?tabs.getBoundingClientRect().top:0; gp.animate([{transform:`translateY(${-sc}px)`},{transform:'none'}],o2);
         if(tabs){ const dt=tb0-(tb1-sc); if(Math.abs(dt)>.5) tabs.animate([{transform:`translateY(${dt.toFixed(1)}px)`},{transform:'none'}],o2); } }
       if(h0.t!=='none') hero.animate([{transform:h0.t},{transform:'none'}],o2);
       /* a collapsed header comes back solid early (a see-through header sliding over the list read as a wash) */
       if(h0.o!=='1') hero.animate([{opacity:h0.o},{opacity:1,offset:.28},{opacity:1}],{duration:T,easing:'linear',fill:'forwards'});
-      if(go){ let to=null; const sg=src.querySelector('.ft-go'); try{ const a=getComputedStyle(go), b=sg&&getComputedStyle(sg); if(b) to={b:b.backgroundColor,c:b.color}; goSwap(go,0,T,{b:a.backgroundColor,c:a.color},to); }catch(e){} }
+      const HV=PTR&&PTR.m&&matchMedia('(hover:hover) and (pointer:fine)').matches&&PTR.x>=S.left&&PTR.x<=S.right&&PTR.y>=S.top&&PTR.y<=S.bottom;
+      if(HV) hoverHold(src);
+      if(go){ let to=null; const sg=src.querySelector('.ft-go'); try{ const a=getComputedStyle(go), b=sg&&getComputedStyle(sg); if(b) to={b:b.backgroundColor,c:b.color};
+        const y=go.querySelector('.gx-o svg'); if(y) y.style.transform=HV?'translateX(3px)':''; goSwap(go,0,T,{b:a.backgroundColor,c:a.color},to); }catch(e){} }
       pa.onfinish=()=>{ done(); refocus(src); };
       return; } }
   let A={left:0,top:pgTop,width:W}; if(hero&&sc<=8){ hero.style.transform=''; hero.style.opacity=''; const hr=hero.getBoundingClientRect(); if(hr.width) A={left:hr.left,top:hr.top,width:hr.width,height:hr.height}; }
