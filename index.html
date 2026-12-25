@@ -2609,6 +2609,27 @@ html[data-view="picks"]{--bg:var(--pb)} html[data-view="picks"] .stg,html[data-v
 .stg-panel .plist.plbox,.plist.plbox{background:none} .bx .tbl th:first-child,.bx .tbl td:first-child{background:var(--bg)} .sw-view .bx .tbl td:first-child,.sw-team .bx .tbl td:first-child,.sw-team .bx .tbl th:first-child{background:none}
 @media (max-width:1000px){ .stg-page .stg-tabs{margin-left:calc(-1 * var(--gut-l));margin-right:calc(-1 * var(--gut-r));padding-left:var(--gut-l);padding-right:var(--gut-r)} }
 @media (max-width:560px){ .bx .tbl td .tag{display:block;width:max-content} }
+
+/* ===== v20.2 (Dec 25): Record > Picks by game ===== */
+.rgd{margin:26px 0 0} .rgd .gdd-h .dd-t{font-size:clamp(21px,5.6vw,31px)} .rgd > .acc > .acc-in{padding-bottom:0} .rgd.open > .acc > .acc-in{padding-bottom:20px}
+.rg-wk button{padding:14px 13px 21px} .rg-wk button::after{content:"";position:absolute;left:0;right:0;bottom:0;height:9px;background:linear-gradient(180deg,var(--rst) 0 34%,var(--org) 34% 67%,var(--mus) 67%);transform:scaleX(0);transform-origin:50% 100%;transition:transform .42s var(--exp)}
+.rg-wk button[aria-selected="true"]::after{transform:none}
+.rg-sum{margin:16px 0 14px;font-size:15px;color:var(--ink-2)} .rg-sum .xs{display:block;margin-top:4px;font-size:13px;color:var(--muted)} .rg-sum b{font-weight:800} .rg-sum b:not(.pos):not(.neg){color:var(--ink)}
+.rg-list{border-top:4px solid var(--ink)} .rgf{border-bottom:1.5px solid var(--line-2)}
+.rg-list.pl-old{border-top-color:transparent!important}
+.rg-h,.fold-h.rg-h{display:grid;grid-template-columns:minmax(0,1fr) auto 20px;align-items:center;column-gap:16px;width:100%;min-height:0;padding:13px 0;border:0;background:none;text-align:left;color:var(--ink)}
+.rg-tm{display:grid;gap:7px;min-width:0} .rg-t{display:grid;grid-template-columns:5px minmax(0,7.6em) 2.2ch;align-items:center;column-gap:10px;font:600 16px/1.15 var(--font);color:var(--muted)} .rg-t i{height:17px;border-radius:2px} .rg-t b{font:700 17px/1 var(--font);text-align:right}
+.rg-t.w,.rg-t.w b{color:var(--ink);font-weight:800}
+.rg-r{display:grid;gap:5px;justify-items:end;font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap} .rg-r b{font:400 22px/1 var(--big);color:var(--ink)} .rg-r.done span{font-weight:800;font-size:14px}
+.rg-h .chev{width:20px;height:20px;padding:0;margin:0;background:none;color:var(--muted);transition:transform .4s var(--exp)} .rgf.open > .rg-h .chev{transform:rotate(180deg);color:var(--ink)}
+.rgf .acc > .acc-in{padding:0} .rg-ps{padding:0 0 18px 15px}
+.rg-p{display:grid;grid-template-columns:minmax(0,1fr) auto 62px;align-items:center;column-gap:14px;padding:10px 0;border-top:1px solid var(--line)}
+.rg-p.hd{padding:2px 0 7px;border-top:0;font-size:12.5px;font-weight:600;color:var(--muted)} .rg-p.hd span:last-child{text-align:center}
+.rg-n{min-width:0;font-size:13px;line-height:1.35;color:var(--muted)} .rg-n b{display:block;font:700 16px/1.2 var(--font);color:var(--ink)} .rg-n > span{display:block;margin-top:2px} .rg-n .bt{color:var(--ink-2);font-size:14px;font-weight:600;margin-right:5px}
+.rg-a{font:400 19px/1 var(--big);text-align:right} .rg-a .dnp{font:600 12.5px/1.2 var(--font);color:var(--muted)}
+.rg-x{justify-self:stretch;padding:7px 0;border-radius:99px;text-align:center;font:800 13px/1 var(--font);background:var(--panel-2);color:var(--ink-2)} .rg-x.hit{background:var(--f-good);color:#fbead0} .rg-x.miss{background:var(--f-bad);color:#fbead0}
+@media (min-width:761px){ .rg-t{font-size:17px} .rg-ps{padding-left:24px} .rg-p{grid-template-columns:minmax(0,1fr) auto 78px;column-gap:26px} .rg-h,.fold-h.rg-h{column-gap:26px} }
+.rg-pr{display:inline-block;white-space:nowrap}
 </style>
 
 <header class="top"><div class="top-in">
@@ -3718,6 +3739,41 @@ function drawFilter(anim){ const box=$('#fres'); if(!box) return; const set=FGRP
     :'<div class="empty">Nothing matches. Loosen a slider or tap Reset.</div>';
   $('#fMore').hidden=R.length<=FSHOW; grow(box); }
 
+/* v20.2 (Dec 25, Tristen: "for the record tab, add a drop down that shows each game, which can then be expanded into so I can see the picks for each
+   game and if they hit or not"). A bar like All games on the slate: week tabs, one row per game (final score, the picks' record), and each row opens to
+   its picks. Every pick the model logged counts here, so a game's record matches its poster; the season record above counts only picks with a real
+   DraftKings price and no touchdown picks, and the line under the tabs gives both. Final scores of past weeks: LOG.games (picks.js). */
+let RGO=false, RGW=null;
+const rgPick=p=>p.type==='prop'&&(p.tier||'pick')==='pick'&&!(p.result==='void'&&p.void_reason);
+const rgData=()=>{ if(rgData.l===LOG) return rgData.m; const m=new Map(); for(const p of LOG.picks){ if(p.type!=='prop') continue; let w=m.get(p.week); if(!w) m.set(p.week,w=new Map()); let g=w.get(p.game); if(!g) w.set(p.game,g={id:p.game,wk:p.week,mu:String(p.matchup||'').split('@'),ps:[]}); if(rgPick(p)) g.ps.push(p); }
+  rgData.l=LOG; return rgData.m=m; };
+const rgInfo=g=>{ const x=LOG.games&&LOG.games[g.id], now=D.games.find(y=>y.id===g.id), sc=now&&scoreOf(now), a=sc?sc.a:x?x[1]:null, h=sc?sc.h:x?x[2]:null; return {a,h,fin:a!=null&&h!=null,now,when:x?x[3]+x[4]:now?String(now.date)+now.time:''}; };
+const rgRec=ps=>{ const d=ps.filter(p=>p.result==='win'||p.result==='loss'), w=d.filter(p=>p.result==='win').length; return {n:d.length,w,l:d.length-w,u:d.reduce((s,p)=>s+(p.units||0),0)}; };
+const rgTxt=r=>`<b class="num">${r.w}–${r.l}</b>, <b class="num ${r.u>=0?'pos':'neg'}">${sgnU(r.u)}</b>`;
+function rgRow(g){ const I=rgInfo(g), [a,h]=g.mu, r=rgRec(g.ps), n=g.ps.length, tm=(t,c,v,o)=>`<span class="rg-t${I.fin?v>o?' w':v<o?' l':'':''}"><i style="background:${c}"></i><span>${esc(TEAMN[t]||t)}</span>${I.fin?`<b class="num">${v}</b>`:''}</span>`;
+  const right=r.n?`<b class="num">${r.w}–${r.l}</b><span class="num ${r.u>=0?'pos':'neg'}">${sgnU(r.u)}</span>`:`<span>${n?`${n} pick${n===1?'':'s'}`:'No picks'}</span>${!I.fin&&I.now?`<span>${dayShort(I.now)} ${fmtTime(I.now.time)}</span>`:''}`;
+  const sm=`<span class="rg-tm">${tm(a,UA(a,h),I.a,I.h)}${tm(h,UC(h),I.h,I.a)}</span><span class="rg-r${r.n?' done':''}">${right}</span>`;
+  return n?`<div class="fold rgf" data-rg="${g.id}"><button type="button" class="fold-h rg-h" aria-expanded="false">${sm}${CHEV}</button><div class="acc"><div class="acc-in"></div></div></div>`:`<div class="rgf none"><div class="rg-h">${sm}<span></span></div></div>`; }
+const RG_O={win:0,loss:1,push:2,void:3};
+function rgPicks(g){ const res=p=>p.result==='win'?'<span class="rg-x hit">Hit</span>':p.result==='loss'?'<span class="rg-x miss">Miss</span>':p.result==='push'?'<span class="rg-x">Push</span>':p.result==='void'?'<span class="rg-x">Void</span>':'<span class="rg-x">To play</span>';
+  const act=p=>p.result==='void'?'<span class="dnp">didn’t play</span>':p.actual==null||p.actual===''||!p.result?'<span class="dnp">–</span>':esc(p.actual);
+  return `<div class="rg-ps"><div class="rg-p hd" aria-hidden="true"><span>Pick</span><span>Actual</span><span>Result</span></div>${[...g.ps].sort((x,y)=>(RG_O[x.result]??4)-(RG_O[y.result]??4)||(y.edge||0)-(x.edge||0)).map(p=>`<div class="rg-p"><span class="rg-n"><b>${esc(p.name)}</b><span><span class="bt">${betOf(p)}</span> <span class="num rg-pr">${pct(p.model_p)} · ${p.price_est||p.price==null?'est −110':fmtO(p.price)}</span></span></span><span class="rg-a num">${act(p)}</span>${res(p)}</div>`).join('')}</div>`; }
+function rgList(){ const w=rgData().get(RGW); if(!w) return ''; return [...w.values()].map(g=>[g,rgInfo(g).when]).sort((x,y)=>x[1].localeCompare(y[1])||String(x[0].id).localeCompare(String(y[0].id))).map(x=>rgRow(x[0])).join(''); }
+function rgSum(){ const w=rgData().get(RGW); if(!w) return ''; const ps=[...w.values()].flatMap(g=>g.ps), r=rgRec(ps), c=rgRec(ps.filter(p=>!p.price_est&&p.mk!=='ATD')), left=ps.filter(p=>!p.result).length;
+  return `${r.n?`Week ${RGW}: ${rgTxt(r)}`:`Week ${RGW}`}${left?` · ${left} to play`:''}${r.n&&c.n!==r.n?`<span class="xs">In the season record: ${rgTxt(c)}. It leaves out picks with an estimated price (est −110)${ps.some(p=>p.mk==='ATD')?' and touchdown picks':''}.</span>`:''}`; }
+function rgHTML(){ const m=rgData(), wks=[...m.keys()].sort((a,b)=>b-a); if(!wks.length) return ''; if(!m.has(RGW)) RGW=wks.find(w=>[...m.get(w).values()].some(g=>g.ps.some(p=>p.result==='win'||p.result==='loss')))??wks[0];
+  const n=[...m.values()].reduce((s,w)=>s+[...w.values()].filter(g=>rgInfo(g).fin).length,0);
+  return `<div class="dd gdd rgd${RGO?' open':''}" id="rgd"><button type="button" class="dd-h gdd-h" aria-expanded="${RGO}"><span class="dd-t">Picks by game</span><span class="dd-hint"><span class="num">${n} games</span><span class="gdd-more"> · every pick, hit or miss</span></span>${CHEV}</button><div class="acc"><div class="acc-in">
+    <div class="sl-pills rg-wk" id="rgWk" role="tablist" aria-label="Week">${wks.map(w=>`<button type="button" role="tab" data-rw="${w}" aria-selected="${w===RGW}">Week ${w}</button>`).join('')}</div>
+    <p class="rg-sum" id="rgSum">${rgSum()}</p><div class="pl-wrap"><div class="rg-list" id="rgList">${rgList()}</div></div></div></div></div>`; }
+function rgWire(){ const d=$('#rgd'); if(!d) return; const find=id=>rgData().get(RGW).get(id);
+  lazyFolds(d,f=>f.dataset.rg?rgPicks(find(f.dataset.rg)):'');
+  $('#rgWk').addEventListener('click',e=>{ const b=e.target.closest('[data-rw]'); if(!b||+b.dataset.rw===RGW) return; const dir=+b.dataset.rw<RGW?1:-1; RGW=+b.dataset.rw;
+    $('#rgWk').querySelectorAll('[data-rw]').forEach(x=>x.setAttribute('aria-selected',x===b?'true':'false')); b.scrollIntoView({inline:'center',block:'nearest',behavior:RM()?'auto':'smooth'});
+    const L=$('#rgList'), put=()=>{ L.innerHTML=rgList(); }; $('#rgSum').innerHTML=rgSum(); if(RM()) put(); else listSwap(L,put,'team',dir); }); }
+/* opening from the lower half of the screen glides the bar up, so the games are in view */
+function rgToggle(d,open){ RGO=open; if(!open) return; const hd=document.querySelector('.top'), pin=hd&&getComputedStyle(hd).position==='sticky'?hd.offsetHeight:0, dy=d.getBoundingClientRect().top-pin; if(dy>innerHeight*.35) setTimeout(()=>scrollTo({top:scrollY+dy,behavior:RM()?'auto':'smooth'}),40); }
+
 /* record */
 function renderRecord(){ if(!LOG){ $('#main').innerHTML='<div class="empty">Loading the track record…</div>'; return; }
   const live=LOG.picks.filter(p=>!p.price_est&&!(p.result==='void'&&p.void_reason)&&p.tier!=='td');
@@ -3738,12 +3794,13 @@ function renderRecord(){ if(!LOG){ $('#main').innerHTML='<div class="empty">Load
      <div class="card tile"><span class="k">Units</span><span class="v num ${S.u>=0?'pos':'neg'}">${sgnU(S.u)}</span><span class="s num">${(roi*100).toFixed(1)}% return per pick</span></div>
      <div class="card tile"><span class="k">Overs / unders</span><span class="v num two"><span>${sides[0].w}–${sides[0].l}</span> <span>/ ${sides[1].w}–${sides[1].l}</span></span><span class="s num">${sgnU(sides[0].u)} · ${sgnU(sides[1].u)}</span></div>
      <div class="card tile"><span class="k">Model side</span><span class="v num">${Au.length?Math.round(100*right/Au.length)+'%':'—'}</span><span class="s num">right on ${right} of ${Au.length} props</span></div></div>
+   ${rgHTML()}
    <div class="sec"><div class="wk-hd"><h3>Units by week</h3>${byW.length>3?`<div class="wk-nav"><button type="button" class="ft-nav press" data-wkgo="-1" aria-label="Earlier weeks">${SVG_L}</button><button type="button" class="ft-nav press" data-wkgo="1" aria-label="Later weeks">${SVG_R}</button></div>`:''}</div><div class="card wkcard">${weekChart(byW)}</div></div>
    <div class="grid2" style="margin-top:14px"><div><div class="sec" style="margin-top:12px"><h3>By market</h3><div class="card tblw"><table class="tbl"><thead><tr><th>Market</th><th>Record</th><th>Hit</th><th>Units</th></tr></thead><tbody>${byM.map(x=>`<tr><td>${esc(MK[x.mk].label)}</td><td class="num">${x.w}–${x.l}</td><td class="num">${Math.round(100*x.w/x.n)}%</td><td class="num ${x.u>=0?'pos':'neg'}">${sgnU(x.u)}</td></tr>`).join('')}</tbody></table></div></div></div>
      <div><div class="sec" style="margin-top:12px"><h3>Calibration</h3><div class="card" style="padding:16px">${calChart(bands)}<p class="xs muted" style="margin:8px 0 0">Each dot is a band of the model's stated chance (across) against how often its side hit (up). On the line = honest chances; below = overconfident.</p></div></div></div></div>
    <div class="sec"><h3>Recent results</h3><div class="card">${recent.map(pickRow).join('')||'<div class="empty">Nothing graded yet.</div>'}</div></div></section>`;
   $('#main').querySelectorAll('.plk').forEach(b=>b.addEventListener('click',()=>{ const p=D.players[b.dataset.p]; if(p&&p.game&&D.games.some(g=>g.id===p.game)) expandUnder(b,b.dataset.p,b.dataset.mk); else toast('Past game: projection no longer loaded'); }));
-  wkStrip($('#main')); grow($('#main')); }
+  wkStrip($('#main')); rgWire(); grow($('#main')); }
 /* v13.12 (Nov 28, Tristen: "the unit by weeks box is hard to see ... scroll left and right and it shows 2/3 weeks at a time"):
    one column per week in a sideways strip (3 on a phone, 4-5 on wider screens) that snaps a week at a time and opens on the
    latest week; arrows, mouse drag and the wheel move it too. Bars share one scale (largest week = full height). */
@@ -5301,6 +5358,7 @@ function replayInner(d){ if(RM()) return; const E='cubic-bezier(.22,1,.36,1)';
   d.querySelectorAll('.chart .draw').forEach(s=>{ s.style.animation='none'; void s.getBoundingClientRect(); s.style.animation=''; }); }
 function ddToggle(d,open){ const h=d.querySelector(':scope > .dd-h'); if(h) h.setAttribute('aria-expanded',open);
   if(d.id==='gdd'){ gddToggle(d,open); return; }
+  if(d.id==='rgd') rgToggle(d,open);
   if(open){ raf2(()=>{ d.classList.add('open'); grow(d); replayInner(d); }); } else d.classList.remove('open');
   if(d.closest('.pc2')&&d.dataset.k){ if(open) PC_OPEN.add(d.dataset.k); else PC_OPEN.delete(d.dataset.k); } }
 /* v12: the "All games" dropdown remembers its state; once open it lets the kickoff bar stick, and its rows drop in */
