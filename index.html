@@ -2630,6 +2630,7 @@ html[data-view="picks"]{--bg:var(--pb)} html[data-view="picks"] .stg,html[data-v
 .rg-x{justify-self:stretch;padding:7px 0;border-radius:99px;text-align:center;font:800 13px/1 var(--font);background:var(--panel-2);color:var(--ink-2)} .rg-x.hit{background:var(--f-good);color:#fbead0} .rg-x.miss{background:var(--f-bad);color:#fbead0}
 @media (min-width:761px){ .rg-t{font-size:17px} .rg-ps{padding-left:24px} .rg-p{grid-template-columns:minmax(0,1fr) auto 78px;column-gap:26px} .rg-h,.fold-h.rg-h{column-gap:26px} }
 .rg-pr{display:inline-block;white-space:nowrap}
+.bx tr.oth td{color:var(--muted)}
 </style>
 
 <header class="top"><div class="top-in">
@@ -2704,7 +2705,8 @@ var HMSim = (function () {
       var tdfT = (TDMX && tm.tdf != null) ? tm.tdf : TD_FRAC;
       sc.push({ tm: tm, qb: qb, s: s, P: P, lamTD: lamTD, pTD: lamTD / DRIVES, pFG: lamFG / DRIVES, pl: pl, qUp: Math.max(0, (tdfT - TD_FRAC) * P / PTS_PER_TD / lamFG), qDn: Math.max(0, (TD_FRAC - tdfT) / TD_FRAC) });
       out.pts[tm.team] = new Int16Array(N);
-      out.team[tm.team] = { qb: qb, P: P, td: new Int16Array(N) };
+      out.team[tm.team] = { qb: qb, P: P, td: new Int16Array(N),
+        o: { rec: new Int16Array(N), tgt: new Int16Array(N), recy: new Int16Array(N), car: new Int16Array(N), ry: new Int16Array(N), td: new Int16Array(N), rtd: new Int16Array(N) } };   // o (Dec 25): the deep bench ('__other'), so a box score can add up
       for (var i = 0; i < pl.length; i++) if (pl[i].name !== '__other') out.players[pl[i].name + '|' + tm.team] = { pos: pl[i].pos, team: tm.team,
         rec: new Int16Array(N), tgt: new Int16Array(N), recy: new Int16Array(N), car: new Int16Array(N), ry: new Int16Array(N), td: new Int16Array(N), rtd: new Int16Array(N), lrec: new Int16Array(N), lru: new Int16Array(N),
         py: pl[i].pos === 'QB' ? new Int16Array(N) : null, cmp: pl[i].pos === 'QB' ? new Int16Array(N) : null, att: pl[i].pos === 'QB' ? new Int16Array(N) : null, ptd: pl[i].pos === 'QB' ? new Int16Array(N) : null };
@@ -2757,7 +2759,7 @@ var HMSim = (function () {
         if (c.qUp > 0) for (k = 0; k < FG[t]; k++) if (r2() < c.qUp) allocTD(r2, false);
         var cmpT = 0, pyT = 0; for (i = 0; i < np; i++) { cmpT += REC[i]; pyT += RY[i]; }
         for (i = 0; i < np; i++) {
-          if (pl[i].name === '__other') continue;
+          if (pl[i].name === '__other') { var O = out.team[c.tm.team].o; O.rec[it] = REC[i]; O.tgt[it] = TG[i]; O.recy[it] = Math.round(RY[i]); O.car[it] = CAR[i]; O.ry[it] = Math.round(RUY[i]); O.td[it] = TDS[i]; O.rtd[it] = RTD[i]; continue; }
           var o = out.players[pl[i].name + '|' + c.tm.team];
           if (!present[i]) { o.rec[it] = NA; o.tgt[it] = NA; o.recy[it] = NA; o.car[it] = NA; o.ry[it] = NA; o.td[it] = NA; o.rtd[it] = NA; o.lrec[it] = NA; o.lru[it] = NA; if (o.py) { o.py[it] = NA; o.cmp[it] = NA; o.att[it] = NA; o.ptd[it] = NA; } continue; }
           o.rec[it] = REC[i]; o.tgt[it] = TG[i]; o.recy[it] = Math.round(RY[i]); o.car[it] = CAR[i]; o.ry[it] = Math.round(RUY[i]); o.td[it] = TDS[i]; o.rtd[it] = RTD[i]; o.lrec[it] = Math.round(LR[i]); o.lru[it] = CAR[i] ? Math.round(lruMap(LU[i], RUY[i])) : 0;
@@ -5264,39 +5266,48 @@ if(!STABS.some(x=>x[0]===STAB)) STAB='players';   // v13.10: the Box score tab b
 let PVIEW=store.get('pview','cards');
 const PV_CARDS='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="16" height="6.5" rx="2"/><rect x="4" y="13.5" width="16" height="6.5" rx="2"/></svg>';
 const PV_BOX='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10"/></svg>';
-const PV_HINT_CARDS="Tap a player for his card: projections against the DraftKings lines, the model's side and the line slider.", PV_HINT_BOX='Projected box score from the simulated games. Tap a name for his card.';
-/* v13.11 (Nov 25, Tristen: the box score showed different numbers from the player cards). It now shows the same numbers as the
-   cards: each player's median (half the simulated games above, half below; the number compared with the DraftKings line), for the
-   games he plays. Rushing / receiving TDs are averages (a median TD is 0 for almost everyone). Team rows are the team's own medians
-   over every simulated game, so they don't have to add up to the player rows. Points = the projected score in the game header. */
-function boxTeamHTML(g,t){ const o=sim(g), NA=HMSim.NA, n=o.pts[g.home].length;
+const PV_HINT_CARDS="Tap a player for his card: projections against the DraftKings lines, the model's side and the line slider.", PV_HINT_BOX='Projected box score. Passing and receiving yards add up. Tap a name for his card.';
+/* v20.3 (Dec 25, Tristen: "Josh Allen's passing yards doesn't equal the total receiving yards in the box score.. fix it so it adds up").
+   v13.11 showed every player's own median, and medians don't add up: a receiver's median sits under his average (a few big games pull the average up),
+   and the deep bench wasn't listed. Now each table splits one team total: the QB's line is the one on his card (his median), the team's rushing line is the
+   team's median, and every player gets his average share of it (for the games he plays), in whole numbers that sum exactly. Players too small to list and
+   the deep bench are the "Others" row. TDs are averages, split in tenths the same way. Cards keep the median: that is what a DraftKings line is compared with. */
+/* whole numbers r near x, lo ≤ r ≤ hi, that sum to T: round, then move the ones that rounding changed most */
+function fitSum(x,T,lo,hi){ const L=i=>lo?lo[i]:0, H=i=>hi?hi[i]:1e9, r=x.map((v,i)=>Math.min(H(i),Math.max(L(i),Math.round(v)))); let d=T-r.reduce((s,v)=>s+v,0), n=0;
+  while(d&&n++<500){ const s=Math.sign(d); let b=-1, bv=-1e9; for(let i=0;i<x.length;i++){ if(s>0?r[i]>=H(i):r[i]<=L(i)) continue; const v=s*(x[i]-r[i])-(x[i]<=0?50:0); if(v>bv){ bv=v; b=i; } } if(b<0) break; r[b]+=s; d-=s; } return r; }
+function boxTeamHTML(g,t){ const o=sim(g), NA=HMSim.NA, n=o.pts[g.home].length, OT=o.team[t].o, G=gameStats(g);
   const med=a=>{ if(!a) return 0; const v=sorted(a); return v.length?v[Math.floor(v.length/2)]:0; };   // = the card's projection (q50)
   const avgP=a=>{ if(!a) return 0; let s=0,k=0; for(let i=0;i<a.length;i++) if(a[i]!==NA){ s+=a[i]; k++; } return k?s/k:0; };   // when he plays
   const avgAll=a=>{ let s=0; for(let i=0;i<a.length;i++) if(a[i]!==NA) s+=a[i]; return s/a.length; };
   const playP=a=>{ let k=0; for(let i=0;i<a.length;i++) if(a[i]!==NA) k++; return k/a.length; };
   const PID={}; for(const [id,p] of Object.entries(D.players)) if(p.game===g.id) PID[p.name+'|'+p.team]=id;
   const short=nm=>{ const w=String(nm).split(' '); return w.length>1?`${w[0][0]}. ${w.slice(1).join(' ')}`:nm; };
-  const f1=x=>(Math.round(x*10)/10).toFixed(1), f0=x=>String(Math.round(x));
-  const own=Object.entries(o.players).filter(([k])=>k.endsWith('|'+t));
-  const ps=own.map(([k,x])=>{ const name=k.slice(0,k.lastIndexOf('|'));
-    return {name,pid:PID[k],pos:x.pos,pr:playP(x.car),cmp:med(x.cmp),att:med(x.att),py:med(x.py),ptd:med(x.ptd),car:med(x.car),ry:med(x.ry),rtd:avgP(x.rtd),rec:med(x.rec),tgt:med(x.tgt),recy:med(x.recy),ctd:Math.max(0,avgP(x.td)-avgP(x.rtd)),lr:med(x.lrec),lu:med(x.lru),
-      eCar:avgAll(x.car),eTgt:avgAll(x.tgt),eAtt:x.att?avgAll(x.att):0}; });
-  /* team rows: the median of the team's own per-game totals */
-  const tsum=f=>{ const v=new Float64Array(n); for(const [,x] of own){ const a=x[f]; if(!a) continue; for(let i=0;i<n;i++) if(a[i]!==NA) v[i]+=a[i]; } return v; };
-  const vmed=v=>{ const c=Array.from(v).sort((a,b)=>a-b); return c[Math.floor(c.length/2)]; }, vavg=v=>{ let s=0; for(const x of v) s+=x; return s/v.length; };
-  const T={cmp:vmed(tsum('cmp')),att:vmed(tsum('att')),py:vmed(tsum('py')),car:vmed(tsum('car')),ry:vmed(tsum('ry')),rec:vmed(tsum('rec')),tgt:vmed(tsum('tgt')),recy:vmed(tsum('recy'))};
-  const rtdA=vavg(tsum('rtd')), tdA=vavg(tsum('td')), ptdA=vavg(tsum('ptd'));
-  const yds=(()=>{ const a=tsum('py'), r=tsum('ry'); for(let i=0;i<n;i++) a[i]+=r[i]; return vmed(a); })();
+  const f1=x=>(Math.round(x*10)/10).toFixed(1), own=Object.entries(o.players).filter(([k])=>k.endsWith('|'+t));
+  const ps=own.map(([k,x])=>{ const name=k.slice(0,k.lastIndexOf('|')); return {x,name,pid:PID[k],pos:x.pos,pr:playP(x.car),lr:med(x.lrec),lu:med(x.lru),tgt:med(x.tgt),car:med(x.car),eCar:avgAll(x.car),eTgt:avgAll(x.tgt),eAtt:x.att?avgAll(x.att):0}; });
+  /* the team's totals: the starter's own card for passing, the team's median for rushing */
+  const qb=ps.filter(x=>x.eAtt>=1).sort((a,b)=>b.eAtt-a.eAtt)[0], tsum=f=>{ const v=new Float64Array(n); for(const a of [...own.map(([,x])=>x[f]),OT[f]]) if(a) for(let i=0;i<n;i++) if(a[i]!==NA) v[i]+=a[i]; return v; };
+  const vmed=v=>{ const c=Array.from(v).sort((a,b)=>a-b); return Math.round(c[Math.floor(c.length/2)]); }, ctdA=x=>Math.max(0,avgP(x.td)-avgP(x.rtd));
+  const T={cmp:qb?med(qb.x.cmp):vmed(tsum('rec')),att:qb?med(qb.x.att):0,py:qb?med(qb.x.py):vmed(tsum('recy')),tgt:vmed(tsum('tgt')),car:vmed(tsum('car')),ry:vmed(tsum('ry')),ptd:Math.round(10*(qb?avgAll(qb.x.ptd):0)),rtd:Math.round(10*avgAll(tsum('rtd')))};
+  if(qb) T.tgt=Math.min(T.att,Math.max(T.cmp,T.tgt));
+  /* one stat split across the listed players and Others (last): average shares, scaled to the team's total */
+  const split=(list,f,Tt,avgOf,lo,hi)=>{ const v=list.map(p=>avgOf?avgOf(p.x):avgP(p.x[f])), inL=new Set(list), rest=ps.filter(p=>!inL.has(p));
+    const ot=avgOf?rest.reduce((s,p)=>s+Math.max(0,avgAll(p.x.td)-avgAll(p.x.rtd)),0)+Math.max(0,avgAll(OT.td)-avgAll(OT.rtd)):rest.reduce((s,p)=>s+avgAll(p.x[f]),0)+avgAll(OT[f]); v.push(Math.max(0,ot)); const S=v.reduce((s,x)=>s+x,0)||1; return fitSum(v.map(x=>x*Tt/S),Tt,lo,hi); };
+  let recv=ps.filter(x=>x.eTgt>=.3&&x.tgt>=1&&avgP(x.x.rec)>=.7), rush=ps.filter(x=>x.eCar>=.3&&x.car>=1&&avgP(x.x.car)>=.8);
+  const one=l=>[...l.map(()=>1),0], cap0=c=>c.map(v=>v?1e9:0);
+  const rT=split(recv,'tgt',T.tgt,null,one(recv)), rR=split(recv,'rec',T.cmp,null,one(recv),rT), rY=split(recv,'recy',T.py,null,null,cap0(rR)), rD=split(recv,'ctd',T.ptd,ctdA,null,cap0(rR));
+  const cC=split(rush,'car',T.car,null,one(rush)), cY=split(rush,'ry',T.ry,null,null,cap0(cC)), cD=split(rush,'rtd',T.rtd,null,null,cap0(cC));
+  const RV=recv.map((p,i)=>({...p,tgt:rT[i],rec:rR[i],recy:rY[i],ctd:rD[i]})).sort((a,b)=>b.recy-a.recy||b.rec-a.rec||b.tgt-a.tgt), RU=rush.map((p,i)=>({...p,car:cC[i],ry:cY[i],rtd:cD[i]})).sort((a,b)=>b.ry-a.ry||b.car-a.car);
+  const ro={tgt:rT.at(-1),rec:rR.at(-1),recy:rY.at(-1),ctd:rD.at(-1)}, co={car:cC.at(-1),ry:cY.at(-1),rtd:cD.at(-1)};
   const dup=new Set(), seen=new Set(); ps.forEach(x=>{ const k=short(x.name); if(seen.has(k)) dup.add(k); seen.add(k); });
-  const nm=(x,mk)=>{ const s=short(x.name), lab=dup.has(s)?x.name:s; const p=D.players[x.pid], q=p&&(p.status==='Q'||p.status==='D')?` <span class="tag q" title="Plays in ${pct(x.pr)} of the simulated games; his numbers are for the games he plays">${p.status} · plays ${pct(x.pr)}</span>`:'';
+  const nm=(x,mk)=>{ const s=short(x.name), lab=dup.has(s)?x.name:s; const p=D.players[x.pid], q=p&&(p.status==='Q'||p.status==='D')?` <span class="tag q" title="Plays in ${pct(x.pr)} of the simulated games; the box score has him playing">${p.status} · plays ${pct(x.pr)}</span>`:'';
     return x.pid?`<button type="button" class="bxn" data-p="${x.pid}" data-mk="${mk}" title="${esc(x.name)}: open player card">${esc(lab)}</button>${q}`:`<span>${esc(lab)}</span>${q}`; };
-  const pass=ps.filter(x=>x.eAtt>=1&&x.att>=1).sort((a,b)=>b.att-a.att), rush=ps.filter(x=>x.eCar>=.3&&x.car>=1).sort((a,b)=>b.ry-a.ry||b.car-a.car), recv=ps.filter(x=>x.eTgt>=.3&&x.tgt>=1).sort((a,b)=>b.recy-a.recy||b.rec-a.rec||b.tgt-a.tgt);
-  const tot=cells=>`<tr class="tot"><td>Team</td>${cells.map(c=>`<td>${c}</td>`).join('')}</tr>`, lg=v=>v>0?v:'–', rt=(y,c)=>c?f1(y/c):'–';
-  return `<div class="wbs bx"><div class="bx-sum num"><span><b>${f1(avgAll(o.pts[t]))}</b> pts</span><span><b>${f0(yds)}</b> yds</span><span>${f0(T.py)} pass · ${f0(T.ry)} rush</span><span><b>${f1(ptdA+rtdA)}</b> TDs</span></div><div class="tblw">
-    <table class="tbl"><thead><tr><th>Passing</th><th>C/Att</th><th>Yds</th><th>TD</th><th>Y/A</th></tr></thead><tbody>${pass.map(x=>`<tr><td>${nm(x,'PY')}</td><td>${x.cmp}/${x.att}</td><td>${x.py}</td><td>${x.ptd}</td><td>${rt(x.py,x.att)}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">No passer projected</td></tr>'}</tbody></table>
-    <table class="tbl"><thead><tr><th>Rushing</th><th>Car</th><th>Yds</th><th>Avg</th><th>TD</th><th>Long</th></tr></thead><tbody>${rush.map(x=>`<tr><td>${nm(x,'RY')}</td><td>${x.car}</td><td>${x.ry}</td><td>${rt(x.ry,x.car)}</td><td>${f1(x.rtd)}</td><td>${lg(x.lu)}</td></tr>`).join('')}${tot([f0(T.car),f0(T.ry),rt(T.ry,T.car),f1(rtdA),''])}</tbody></table>
-    <table class="tbl"><thead><tr><th>Receiving</th><th>Rec</th><th>Tgt</th><th>Yds</th><th>Avg</th><th>TD</th><th>Long</th></tr></thead><tbody>${recv.map(x=>`<tr><td>${nm(x,x.pos==='RB'?'REC':'RECY')}</td><td>${x.rec}</td><td>${x.tgt}</td><td>${x.recy}</td><td>${rt(x.recy,x.rec)}</td><td>${f1(x.ctd)}</td><td>${lg(x.lr)}</td></tr>`).join('')}${tot([f0(T.rec),f0(T.tgt),f0(T.recy),rt(T.recy,T.rec),f1(Math.max(0,tdA-rtdA)),''])}</tbody></table>
-    </div><p class="xs muted bx-foot">Same numbers as the player cards: each player's median over ${n.toLocaleString()} simulated games (half above, half below; what's compared with the DraftKings line), for the games he plays. TD columns for rushing and receiving are averages. Team rows are the team's own medians, so they won't always add up to the players above. Long is his median longest play.</p></div>`; }
+  const row=(cls,lab,cells)=>`<tr${cls?` class="${cls}"`:''}><td>${lab}</td>${cells.map(c=>`<td>${c}</td>`).join('')}</tr>`, d1=v=>(v/10).toFixed(1), /* longest play: his median, kept between his average gain and his total so a row can't contradict itself */
+    lg=(l,k,y)=>{ const v=k<=1?y:Math.min(y,Math.max(l,Math.ceil(y/k))); return v>0?v:'–'; }, rt=(y,c)=>c?f1(y/c):'–';
+  return `<div class="wbs bx"><div class="bx-sum num"><span><b>${t===g.home?G.rh:G.ra}</b> pts</span><span><b>${T.py+T.ry}</b> yds</span><span>${T.py} pass · ${T.ry} rush</span><span><b>${d1(T.ptd+T.rtd)}</b> TDs</span></div><div class="tblw">
+    <table class="tbl"><thead><tr><th>Passing</th><th>C/Att</th><th>Yds</th><th>TD</th><th>Y/A</th></tr></thead><tbody>${qb?row('',nm(qb,'PY'),[`${T.cmp}/${T.att}`,T.py,d1(T.ptd),rt(T.py,T.att)]):'<tr><td colspan="5" class="muted">No passer projected</td></tr>'}</tbody></table>
+    <table class="tbl"><thead><tr><th>Rushing</th><th>Car</th><th>Yds</th><th>Avg</th><th>TD</th><th>Long</th></tr></thead><tbody>${RU.map(x=>row('',nm(x,'RY'),[x.car,x.ry,rt(x.ry,x.car),d1(x.rtd),lg(x.lu,x.car,x.ry)])).join('')}${co.car?row('oth','Others',[co.car,co.ry,rt(co.ry,co.car),d1(co.rtd),'–']):''}${row('tot','Team',[T.car,T.ry,rt(T.ry,T.car),d1(T.rtd),''])}</tbody></table>
+    <table class="tbl"><thead><tr><th>Receiving</th><th>Rec</th><th>Tgt</th><th>Yds</th><th>Avg</th><th>TD</th><th>Long</th></tr></thead><tbody>${RV.map(x=>row('',nm(x,x.pos==='RB'?'REC':'RECY'),[x.rec,x.tgt,x.recy,rt(x.recy,x.rec),d1(x.ctd),lg(x.lr,x.rec,x.recy)])).join('')}${ro.rec||ro.tgt?row('oth','Others',[ro.rec,ro.tgt,ro.recy,rt(ro.recy,ro.rec),d1(ro.ctd),'–']):''}${row('tot','Team',[T.cmp,T.tgt,T.py,rt(T.py,T.cmp),d1(T.ptd),''])}</tbody></table>
+    </div><p class="xs muted bx-foot">Receiving yards and catches add up to the quarterback’s passing yards and completions, and each Team row is the sum of its rows. The passing line matches the quarterback’s card. Everyone else gets his average share of the team’s total, so a receiver usually reads a few yards higher here than on his card, which shows his middle result (half his games above, half below) for comparing with a DraftKings line. Attempts run a little ahead of targets because of throwaways. TDs are averages.</p></div>`; }
 function stageTabs(pg){ const pad=pg.querySelector('.gpad'); if(!pad) return; const hero=pad.querySelector(':scope > .ghx'); if(!hero) return;
   const kids=[...pad.children], stad=hero.nextElementSibling&&hero.nextElementSibling.tagName==='P'?hero.nextElementSibling:null, secs=kids.filter(k=>k.classList.contains('sec'));
   const players=secs.find(s=>s.querySelector('#plist')), lines=secs.find(s=>s.querySelector('.folds')), over=secs.filter(s=>s!==players&&s!==lines);
